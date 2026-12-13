@@ -1,11 +1,14 @@
+
 import asyncio
 import logging
 
+from app.config import settings
 from app.services.scanner import scanner
 
+
 logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s | %(levelname)s | %(message)s",
+    level=getattr(logging, settings.LOG_LEVEL.upper(), logging.INFO),
+    format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
 )
 
 logger = logging.getLogger(__name__)
@@ -14,7 +17,7 @@ logger = logging.getLogger(__name__)
 async def run_scanner():
     logger.info("DealKing OLX Scanner started")
 
-    # Actual source discovery will be connected here.
+    # TODO: Connect an authorized listing discovery source here.
     raw_listings = []
 
     if not raw_listings:
