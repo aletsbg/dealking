@@ -15,8 +15,7 @@ class OLXScanner:
         stats = {
             "discovered": len(raw_listings),
             "valid": 0,
-            "saved": 0,
-            "duplicates": 0,
+            "observed": 0,
             "failed": 0,
         }
 
@@ -30,12 +29,12 @@ class OLXScanner:
 
                 stats["valid"] += 1
 
-                result = await api_client.create_listing(listing)
+                result = await api_client.observe_listing(listing)
 
-                if result["status"] == "saved":
-                    stats["saved"] += 1
-                elif result["status"] == "duplicate":
-                    stats["duplicates"] += 1
+                if result["status"] == "observed":
+                    stats["observed"] += 1
+                else:
+                    stats["failed"] += 1
 
             except Exception:
                 logger.exception(

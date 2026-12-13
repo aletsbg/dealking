@@ -1,3 +1,4 @@
+
 import logging
 
 import httpx
@@ -13,30 +14,23 @@ class DealKingAPIClient:
         self.base_url = settings.API_BASE_URL.rstrip("/")
         self.timeout = settings.REQUEST_TIMEOUT_SECONDS
 
-    async def create_listing(self, listing: dict) -> dict:
-        url = f"{self.base_url}/listings/"
+    async def observe_listing(self, listing: dict) -> dict:
+        url = f"{self.base_url}/listings/observe"
 
         async with httpx.AsyncClient(
             timeout=self.timeout
         ) as client:
             response = await client.post(url, json=listing)
 
-        if response.status_code == 201:
+        if response.status_code == 200:
             logger.info(
-                "Listing saved: %s",
-                listing.get("external_id")
+                "Listing observed: %s",
+                listing.get("external_id"),
             )
             return {
-                "status": "saved",
+                "status": "observed",
                 "listing": response.json(),
             }
-
-        if response.status_code == 409:
-            logger.info(
-                "Duplicate listing: %s",
-                listing.get("external_id")
-            )
-            return {"status": "duplicate"}
 
         response.raise_for_status()
 

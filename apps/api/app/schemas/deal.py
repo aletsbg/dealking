@@ -29,6 +29,10 @@ class DealAnalyzeResponse(BaseModel):
     deal_rating: str
     meets_minimum_profit: bool
 
+    maximum_recommended_purchase_price: float
+    meets_target_roi: bool
+    recommendation: str
+
 
 class MarketValuationResponse(BaseModel):
     status: str

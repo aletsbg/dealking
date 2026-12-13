@@ -8,6 +8,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    JSON,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -103,7 +104,12 @@ class Listing(Base):
 
     # Original data received from the source
     raw_data: Mapped[dict | None] = mapped_column(
-        JSONB,
+        JSON().with_variant(JSONB, "postgresql"),
+        nullable=True,
+    )
+
+    product_features: Mapped[dict | None] = mapped_column(
+        JSON().with_variant(JSONB, "postgresql"),
         nullable=True,
     )
 

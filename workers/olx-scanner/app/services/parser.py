@@ -39,7 +39,7 @@ class OLXListingParser:
             "url": normalized_url,
             "title": title,
             "description": raw_listing.get("description"),
-            "category": "desktop_computers",
+            "category": raw_listing.get("category"),
             "price": price,
             "currency": "EUR",
             "location": raw_listing.get("location"),
