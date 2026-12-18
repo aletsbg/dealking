@@ -17,6 +17,7 @@ from app.schemas.deal import (
     DealAnalyzeResponse,
     MarketValuationResponse,
     AutoDealAnalyzeRequest,
+    DealAnalysisHistoryResponse,
 )
 
 from app.services.product_classifier import product_classifier
@@ -244,6 +245,32 @@ def analyze_listing(
     )
 
     return result
+
+
+@router.get(
+    "/{listing_id}/analyses",
+    response_model=list[DealAnalysisHistoryResponse],
+)
+def get_listing_analyses(
+    listing_id: int,
+    db: Session = Depends(get_db),
+):
+    listing = db.query(Listing).filter(
+        Listing.id == listing_id
+    ).first()
+
+    if not listing:
+        raise HTTPException(
+            status_code=404,
+            detail="Listing not found.",
+        )
+
+    return (
+        db.query(DealAnalysisModel)
+        .filter(DealAnalysisModel.listing_id == listing_id)
+        .order_by(DealAnalysisModel.created_at.desc())
+        .all()
+    )
 
 
 @router.get(
