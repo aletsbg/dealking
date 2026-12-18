@@ -27,6 +27,15 @@ type Analysis = {
   recommendation: string;
 };
 
+type AnalysisHistoryItem = Analysis & {
+  id: number;
+  listing_id: number;
+  demand_score: number;
+  liquidity_score: number;
+  risk_score: number;
+  created_at: string;
+};
+
 type Props = {
   listingId: number;
   askingPrice: number;
@@ -61,6 +70,13 @@ const ratingNames: Record<string, string> = {
   "Below minimum profit": "Below Minimum Profit",
 };
 
+const formatDate = (value: string) => {
+  return new Intl.DateTimeFormat("bg-BG", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(new Date(value));
+};
+
 export default function DealAnalysis({
   listingId,
   askingPrice,
@@ -68,6 +84,7 @@ export default function DealAnalysis({
 }: Props) {
   const [valuation, setValuation] = useState<Valuation | null>(null);
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
+  const [history, setHistory] = useState<AnalysisHistoryItem[]>([]);
 
   const [marketPrice, setMarketPrice] = useState("");
   const [additionalCosts, setAdditionalCosts] = useState("0");
@@ -76,47 +93,85 @@ export default function DealAnalysis({
   const [riskScore, setRiskScore] = useState(5);
 
   const [loadingValuation, setLoadingValuation] = useState(true);
+  const [loadingHistory, setLoadingHistory] = useState(true);
   const [analyzing, setAnalyzing] = useState(false);
   const [error, setError] = useState("");
 
-  const loadValuation = useCallback(async () => {
+  const loadData = useCallback(async () => {
     setLoadingValuation(true);
+    setLoadingHistory(true);
+    setError("");
 
     try {
-      const response = await fetch(
-        `${API_PATH}/listings/${listingId}/valuation`,
-        { cache: "no-store" }
-      );
+      const [valuationResponse, historyResponse] = await Promise.all([
+        fetch(`${API_PATH}/listings/${listingId}/valuation`, {
+          cache: "no-store",
+        }),
+        fetch(`${API_PATH}/listings/${listingId}/analyses`, {
+          cache: "no-store",
+        }),
+      ]);
 
-      if (!response.ok) {
-        throw new Error(`Valuation API error: ${response.status}`);
+      if (!valuationResponse.ok) {
+        throw new Error(
+          `Valuation API error: ${valuationResponse.status}`
+        );
       }
 
-      const data: Valuation = await response.json();
-      setValuation(data);
+      if (!historyResponse.ok) {
+        throw new Error(
+          `History API error: ${historyResponse.status}`
+        );
+      }
 
-      if (data.estimated_market_price) {
-        setMarketPrice(String(data.estimated_market_price));
+      const valuationData: Valuation = await valuationResponse.json();
+      const historyData: AnalysisHistoryItem[] =
+        await historyResponse.json();
+
+      setValuation(valuationData);
+      setHistory(historyData);
+
+      if (historyData.length > 0) {
+        const latest = historyData[0];
+
+        setAnalysis(latest);
+        setMarketPrice(String(latest.estimated_market_price));
+        setAdditionalCosts(String(latest.additional_costs));
+        setDemandScore(latest.demand_score);
+        setLiquidityScore(latest.liquidity_score);
+        setRiskScore(latest.risk_score);
+      } else if (valuationData.estimated_market_price) {
+        setMarketPrice(String(valuationData.estimated_market_price));
       }
     } catch (err) {
-      console.error("Valuation error:", err);
-      setError("Неуспешно зареждане на автоматичната пазарна оценка.");
+      console.error("Deal analysis loading error:", err);
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Неуспешно зареждане на данните."
+      );
     } finally {
       setLoadingValuation(false);
+      setLoadingHistory(false);
     }
   }, [listingId]);
 
   useEffect(() => {
-    loadValuation();
-  }, [loadValuation]);
+    loadData();
+  }, [loadData]);
 
-  const runAnalysis = async (event: React.FormEvent<HTMLFormElement>) => {
+  const runAnalysis = async (
+    event: React.FormEvent<HTMLFormElement>
+  ) => {
     event.preventDefault();
 
     const estimatedMarketPrice = Number(marketPrice);
     const costs = Number(additionalCosts);
 
-    if (!Number.isFinite(estimatedMarketPrice) || estimatedMarketPrice <= 0) {
+    if (
+      !Number.isFinite(estimatedMarketPrice) ||
+      estimatedMarketPrice <= 0
+    ) {
       setError("Въведи валидна пазарна цена, по-голяма от нула.");
       return;
     }
@@ -128,7 +183,6 @@ export default function DealAnalysis({
 
     setAnalyzing(true);
     setError("");
-    setAnalysis(null);
 
     try {
       const response = await fetch(
@@ -159,6 +213,27 @@ export default function DealAnalysis({
       }
 
       setAnalysis(data.analysis || data);
+
+      // Refresh saved analysis history after successful analysis.
+      const historyResponse = await fetch(
+        `${API_PATH}/listings/${listingId}/analyses`,
+        { cache: "no-store" }
+      );
+
+      if (!historyResponse.ok) {
+        throw new Error(
+          `History API error: ${historyResponse.status}`
+        );
+      }
+
+      const historyData: AnalysisHistoryItem[] =
+        await historyResponse.json();
+
+      setHistory(historyData);
+
+      if (historyData.length > 0) {
+        setAnalysis(historyData[0]);
+      }
     } catch (err) {
       setError(
         err instanceof Error
@@ -277,7 +352,9 @@ export default function DealAnalysis({
                 onChange={(e) => setMarketPrice(e.target.value)}
                 placeholder="Например 550"
               />
-              <small>За колко реалистично можеш да продадеш продукта?</small>
+              <small>
+                За колко реалистично можеш да продадеш продукта?
+              </small>
             </label>
 
             <label className="analysis-field">
@@ -393,10 +470,10 @@ export default function DealAnalysis({
       {/* ANALYSIS RESULTS */}
 
       {analysis && (
-        <div>
+        <div style={{ marginBottom: 30 }}>
           <div className="eyebrow">ANALYSIS RESULTS</div>
           <h3 style={{ marginTop: 10, marginBottom: 18 }}>
-            Резултат от Deal Analysis
+            Последен резултат от Deal Analysis
           </h3>
 
           <div
@@ -479,6 +556,152 @@ export default function DealAnalysis({
           </div>
         </div>
       )}
+
+      {/* ANALYSIS HISTORY */}
+
+      <div
+        style={{
+          border: "1px solid #252d3b",
+          background: "#151a24",
+          borderRadius: 9,
+          padding: 20,
+          marginTop: 26,
+        }}
+      >
+        <div className="eyebrow">DEAL ANALYSIS HISTORY</div>
+
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: 12,
+            flexWrap: "wrap",
+            marginTop: 8,
+            marginBottom: 18,
+          }}
+        >
+          <h3 style={{ margin: 0 }}>История на анализите</h3>
+
+          <span style={{ color: "#8995a8", fontSize: 12 }}>
+            {history.length} {history.length === 1 ? "анализ" : "анализа"}
+          </span>
+        </div>
+
+        {loadingHistory ? (
+          <p style={{ color: "#8995a8", fontSize: 13 }}>
+            Зареждане на историята...
+          </p>
+        ) : history.length === 0 ? (
+          <p style={{ color: "#8995a8", fontSize: 13 }}>
+            Все още няма запазени анализи за тази обява.
+          </p>
+        ) : (
+          <div style={{ overflowX: "auto" }}>
+            <table
+              style={{
+                width: "100%",
+                minWidth: 760,
+                borderCollapse: "collapse",
+                fontSize: 13,
+                textAlign: "left",
+              }}
+            >
+              <thead>
+                <tr style={{ color: "#8995a8" }}>
+                  {[
+                    "ДАТА",
+                    "ПОКУПНА ЦЕНА",
+                    "ПАЗАРНА ЦЕНА",
+                    "ПЕЧАЛБА",
+                    "ROI",
+                    "SCORE",
+                    "ОЦЕНКА",
+                  ].map((heading) => (
+                    <th
+                      key={heading}
+                      style={{
+                        padding: "12px 10px",
+                        borderBottom: "1px solid #293244",
+                        fontWeight: 600,
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      {heading}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+
+              <tbody>
+                {history.map((item, index) => (
+                  <tr
+                    key={item.id}
+                    style={{
+                      background:
+                        index === 0 ? "rgba(49, 95, 192, 0.08)" : "transparent",
+                    }}
+                  >
+                    <td
+                      style={{
+                        padding: "14px 10px",
+                        borderBottom: "1px solid #252d3b",
+                        whiteSpace: "nowrap",
+                        color: "#aab5c5",
+                      }}
+                    >
+                      {formatDate(item.created_at)}
+                      {index === 0 && (
+                        <span
+                          style={{
+                            display: "block",
+                            color: "#78a5ff",
+                            fontSize: 10,
+                            marginTop: 4,
+                          }}
+                        >
+                          ПОСЛЕДЕН АНАЛИЗ
+                        </span>
+                      )}
+                    </td>
+
+                    <td style={{ padding: "14px 10px", borderBottom: "1px solid #252d3b" }}>
+                      {money(item.purchase_price, currency)}
+                    </td>
+
+                    <td style={{ padding: "14px 10px", borderBottom: "1px solid #252d3b" }}>
+                      {money(item.estimated_market_price, currency)}
+                    </td>
+
+                    <td
+                      style={{
+                        padding: "14px 10px",
+                        borderBottom: "1px solid #252d3b",
+                        color: item.expected_profit >= 0 ? "#65d6a0" : "#ff8c8c",
+                        fontWeight: 600,
+                      }}
+                    >
+                      {money(item.expected_profit, currency)}
+                    </td>
+
+                    <td style={{ padding: "14px 10px", borderBottom: "1px solid #252d3b" }}>
+                      {item.roi.toFixed(1)}%
+                    </td>
+
+                    <td style={{ padding: "14px 10px", borderBottom: "1px solid #252d3b" }}>
+                      {item.deal_score}/100
+                    </td>
+
+                    <td style={{ padding: "14px 10px", borderBottom: "1px solid #252d3b" }}>
+                      {ratingNames[item.deal_rating] || item.deal_rating}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

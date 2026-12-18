@@ -1,9 +1,12 @@
 
+import { connection } from "next/server";
 import Dashboard from "./components/dashboard";
 
 export const instant = false;
 
 export default async function Home() {
+  await connection();
+
   const apiUrl =
     process.env.DEALKING_API_URL ||
     "https://dealking-api-production.up.railway.app";
@@ -14,7 +17,6 @@ export default async function Home() {
   try {
     const response = await fetch(`${apiUrl}/listings/`, {
       cache: "no-store",
-      next: { revalidate: 0 },
     });
 
     if (!response.ok) {
@@ -22,6 +24,7 @@ export default async function Home() {
     }
 
     const data = await response.json();
+
     listings = Array.isArray(data)
       ? data
       : data.items || data.listings || [];
